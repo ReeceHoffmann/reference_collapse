@@ -6,15 +6,15 @@ workflow  {
 
     main:
     def organize_sequences_py = file("scripts/organize_sequences.py")
+    def run_cdhit_py = file("scripts/run_cd_hit.py")
 
     otu_paths = organize_sequences(file(params.reference), organize_sequences_py) | flatten
 
-    cluster_paths = otu_paths
+    sequence_paths = otu_paths
         | flatMap { p ->
             p.listFiles().collect { fp -> tuple(p.baseName, fp) }
         }
-        | cluster_with_cdhit
-        | collect
+    cluster_paths = cluster_with_cdhit(sequence_paths, run_cdhit_py) | collect
 
 }
 
@@ -39,6 +39,7 @@ process repair_reference {
 process organize_sequences {
     cpus 1
     memory "200 MB"
+    publishDir "results/sequences"
 
     input:
     path reference
@@ -61,15 +62,17 @@ process cluster_with_cdhit {
 
     input:
     tuple val(otu_id), path(segment_path)
+    path run_cdhit_py
 
     output:
     path "output_*"
 
     script:
     def output_path = "output_${otu_id}_${segment_path.baseName}"
-    """                          
+    """
+    ls                          
     mkdir -p '${output_path}'    
-    cd-hit-est -T 2 -d 0 -c 0.99 -M 10000 -i '${segment_path / "sequences.fa"}' -o '${output_path}/clustered.fa'
+    python3  ${run_cdhit_py} '${segment_path / "sequences.fa"}' '${output_path}/clustered.fa'
     """
 }
 
